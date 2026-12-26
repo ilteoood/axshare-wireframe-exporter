@@ -17,4 +17,5 @@ target/
 #.idea/
 
 screenshots
-*.pdf.tokensave/
+*.pdf
+.tokensave/
