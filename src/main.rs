@@ -1,14 +1,12 @@
 mod args;
 mod browser;
+mod pdf;
 
 use args::Args;
 use glob::glob;
 use headless_chrome::Tab;
-use jpeg_to_pdf::JpegToPdf;
-use path::Path;
-use std::io::BufWriter;
+use std::sync::Arc;
 use std::{fs, path};
-use std::{fs::File, sync::Arc};
 
 const SCREENSHOTS_PATH: &str = "./screenshots";
 
@@ -41,23 +39,23 @@ fn take_screenshot(browser_tab: &Arc<Tab>, page_url: String, index: usize, args:
     let screenshot_name = format!("{} - {}.jpg", index, page_url.replace(".html", ""));
     let png_data = browser::capture_full_width_screenshot(&browser_tab);
 
-    fs::write(Path::new(SCREENSHOTS_PATH).join(screenshot_name), png_data).unwrap();
+    fs::write(
+        path::Path::new(SCREENSHOTS_PATH).join(screenshot_name),
+        png_data,
+    )
+    .unwrap();
 }
 
 fn create_pdf(args: &Args) {
     println!("Creating pdf {}", args.pdf_name);
-    let generated_pdf_file = File::create(&args.pdf_name).unwrap();
 
-    let mut jpeg_to_pdf = JpegToPdf::new();
-
+    let mut screenshots = Vec::new();
     for entry in glob("./screenshots/*.jpg").unwrap() {
-        let path = entry.unwrap();
-        jpeg_to_pdf = jpeg_to_pdf.add_image(fs::read(path).unwrap());
+        screenshots.push(fs::read(entry.unwrap()).unwrap());
     }
 
-    jpeg_to_pdf
-        .create_pdf(&mut BufWriter::new(generated_pdf_file))
-        .unwrap();
+    let pdf_file = fs::File::create(&args.pdf_name).unwrap();
+    pdf::build_pdf(&screenshots, &mut std::io::BufWriter::new(pdf_file)).unwrap();
 }
 
 fn main() {

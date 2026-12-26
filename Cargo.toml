@@ -6,7 +6,8 @@ edition = "2021"
 [dependencies]
 glob = "0.3.3"
 headless_chrome = "1.0.18"
-jpeg-to-pdf = "0.2.3"
+jpeg-decoder = "0.1.22"
+lopdf = "0.42"
 
 [[bin]]
 name = "axshare-wireframe-exporter"
