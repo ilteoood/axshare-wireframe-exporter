@@ -1,11 +1,10 @@
 use printpdf::{
-    ImageCompression, ImageOptimizationOptions, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions, Pt,
+    ImageCompression, ImageOptimizationOptions, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions,
     RawImage, XObjectTransform,
 };
 use std::io::Write;
 
 const DOTS_PER_INCH: f64 = 300.0;
-const POINTS_PER_INCH: f64 = 72.0;
 
 pub fn build_pdf(
     screenshots: &[Vec<u8>],
@@ -23,11 +22,7 @@ pub fn build_pdf(
             pixels_to_millimeters(image.height as f64),
             vec![Op::UseXobject {
                 id: image_id,
-                transform: XObjectTransform {
-                    translate_x: Some(Pt(0.0)),
-                    translate_y: Some(Pt(0.0)),
-                    ..Default::default()
-                },
+                transform: XObjectTransform::default(),
             }],
         );
         document.pages.push(page);
@@ -37,6 +32,7 @@ pub fn build_pdf(
         image_optimization: Some(ImageOptimizationOptions {
             format: Some(ImageCompression::Jpeg),
             quality: Some(1.0),
+            max_image_size: None,
             ..Default::default()
         }),
         ..Default::default()
@@ -51,7 +47,7 @@ pub fn build_pdf(
 }
 
 fn pixels_to_millimeters(pixels: f64) -> Mm {
-    Mm(pixels as f32 * POINTS_PER_INCH as f32 / DOTS_PER_INCH as f32 * 25.4 / 72.0)
+    Mm(pixels as f32 * 25.4 / DOTS_PER_INCH as f32)
 }
 
 #[cfg(test)]
@@ -106,5 +102,36 @@ mod tests {
 
         let parsed = PdfDocument::parse(&output, &Default::default(), &mut Vec::new()).unwrap();
         assert_eq!(parsed.pages.len(), 1);
+    }
+
+    #[test]
+    fn large_screenshot_is_not_downsampled() {
+        use printpdf::{OutputImageFormat, RawImage, RawImageData, RawImageFormat, XObject};
+
+        let width = 2560usize;
+        let height = 1440usize;
+        let mut image = RawImage::empty(width, height, RawImageFormat::RGB8);
+        if let RawImageData::U8(pixels) = &mut image.pixels {
+            pixels.resize(width * height * 3, 128);
+        }
+        let jpeg_bytes = image.encode_to_bytes(&[OutputImageFormat::Jpeg]).unwrap().0;
+
+        let mut output = Vec::new();
+        build_pdf(std::slice::from_ref(&jpeg_bytes), &mut output).unwrap();
+
+        let parsed = PdfDocument::parse(&output, &Default::default(), &mut Vec::new()).unwrap();
+        assert_eq!(parsed.pages.len(), 1);
+        let embedded = parsed
+            .resources
+            .xobjects
+            .map
+            .values()
+            .find_map(|xobject| match xobject {
+                XObject::Image(raw) => Some(raw),
+                _ => None,
+            })
+            .expect("embedded image xobject");
+        assert_eq!(embedded.width, width);
+        assert_eq!(embedded.height, height);
     }
 }
